@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.Settings
 import android.widget.Toast
@@ -23,14 +22,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.kazewwk.xapkinstaller.ui.InstallerApp
-import io.github.kazewwk.xapkinstaller.ui.ObbAccess
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model: InstallerViewModel by viewModels()
 
-    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) model.open(uri)
+    private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val data = result.data
+            model.open(data?.data?.takeIf(::isReadableUri), data?.flags ?: 0)
+        }
+    }
+    private val confirmation = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        model.onConfirmationReturned()
     }
     private val uninstall = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         model.onUninstallResult(it.resultCode == RESULT_OK)
@@ -38,14 +42,11 @@ class MainActivity : ComponentActivity() {
     private val legacyObb = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         model.completeObbPermission(model.hasLegacyStorage())
     }
-    private val manageObb = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        model.completeObbPermission(Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager())
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        model.acceptInitialIntent(installationUri(intent))
+        if (savedInstanceState == null) deliverInput(intent)
         setContent {
             InstallerApp(model.state.collectAsStateWithLifecycle().value, onAction = model::act)
         }
@@ -61,7 +62,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        installationUri(intent)?.let { model.open(it) }
+        deliverInput(intent)
     }
 
     override fun onResume() {
@@ -69,43 +70,46 @@ class MainActivity : ComponentActivity() {
         model.onResume()
     }
 
-    private fun installationUri(intent: Intent): Uri? {
-        val uri = when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data
-            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                ?: intent.data ?: intent.clipData?.let { clip ->
-                    if (clip.itemCount > 0) clip.getItemAt(0).uri else null
-                }
-            else -> null
-        }
-        return uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT || it.scheme == ContentResolver.SCHEME_FILE }
+    override fun onPause() {
+        model.onPause()
+        super.onPause()
     }
+
+    private fun deliverInput(intent: Intent) {
+        val uri = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data?.takeIf(::isReadableUri)
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                ?.takeIf(::isReadableUri) ?: intent.clipData?.let { clip ->
+                (0 until clip.itemCount).firstNotNullOfOrNull { clip.getItemAt(it).uri?.takeIf(::isReadableUri) }
+            }
+            else -> return
+        }
+        model.open(uri, intent.flags)
+    }
+
+    private fun isReadableUri(uri: Uri) =
+        uri.scheme == ContentResolver.SCHEME_CONTENT || uri.scheme == ContentResolver.SCHEME_FILE
 
     @Suppress("DEPRECATION")
     private fun handle(effect: Effect) {
         try {
             when (effect) {
-                Effect.Browse -> picker.launch(arrayOf("*/*"))
+                Effect.Browse -> picker.launch(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),
+                )
                 Effect.InstallPermission -> startActivity(if (Build.VERSION.SDK_INT >= 26) {
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, ownPackageUri())
                 } else Intent(Settings.ACTION_SECURITY_SETTINGS))
-                is Effect.ConfirmInstall -> startActivity(effect.intent)
+                is Effect.ConfirmInstall -> confirmation.launch(effect.intent)
                 is Effect.Uninstall -> uninstall.launch(
                     Intent(Intent.ACTION_UNINSTALL_PACKAGE, "package:${effect.packageName}".toUri())
                         .putExtra(Intent.EXTRA_RETURN_RESULT, true),
                 )
-                is Effect.ObbPermission -> when (effect.access) {
-                    ObbAccess.LEGACY_STORAGE -> legacyObb.launch(arrayOf(
-                        Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                    ))
-                    ObbAccess.ALL_FILES -> if (Build.VERSION.SDK_INT >= 30) {
-                        try {
-                            manageObb.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, ownPackageUri()))
-                        } catch (_: ActivityNotFoundException) {
-                            manageObb.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                        }
-                    } else model.completeObbPermission(false)
-                }
+                Effect.ObbPermission -> legacyObb.launch(arrayOf(
+                    Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                ))
+                Effect.LeaveInstall -> moveTaskToBack(true)
                 Effect.OpenPackage -> {
                     val launch = model.openTargetIntent() ?: throw ActivityNotFoundException()
                     startActivity(launch)
@@ -123,9 +127,9 @@ class MainActivity : ComponentActivity() {
                 is Effect.ToastMessage -> Toast.makeText(this, effect.resource, Toast.LENGTH_SHORT).show()
             }
         } catch (failure: ActivityNotFoundException) {
-            model.onEffectFailed(effect, failure)
+            model.onEffectFailed(effect)
         } catch (failure: SecurityException) {
-            model.onEffectFailed(effect, failure)
+            model.onEffectFailed(effect)
         }
     }
 

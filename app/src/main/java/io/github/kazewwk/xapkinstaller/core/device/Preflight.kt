@@ -24,8 +24,9 @@ enum class Severity { BLOCK, WARNING, INFO }
 
 enum class Check(val severity: Severity) {
     MIN_SDK(Severity.BLOCK),
+    TARGET_SDK(Severity.BLOCK),
     ABI(Severity.BLOCK),
-    SIGNATURE(Severity.BLOCK),
+    SIGNATURE(Severity.WARNING),
     DOWNGRADE(Severity.WARNING),
     SPACE(Severity.WARNING),
     UPDATE(Severity.INFO),
@@ -46,6 +47,7 @@ data class Preflight(
 fun preflight(
     device: DeviceSpec,
     minSdk: Int,
+    targetSdk: Int,
     abiMismatch: Boolean,
     installed: InstalledApp,
     incomingVersion: AppVersion,
@@ -64,6 +66,12 @@ fun preflight(
     }
     val checks = buildList {
         if (minSdk > device.sdk) add(Check.MIN_SDK)
+        val minimumTarget = when {
+            device.sdk >= 35 -> 24
+            device.sdk == 34 -> 23
+            else -> 0
+        }
+        if (targetSdk < minimumTarget) add(Check.TARGET_SDK)
         if (abiMismatch) add(Check.ABI)
         if (previous != null && signerMismatch(incomingSigning, previous.signing)) add(Check.SIGNATURE)
         if (relationship == Check.DOWNGRADE) add(relationship)

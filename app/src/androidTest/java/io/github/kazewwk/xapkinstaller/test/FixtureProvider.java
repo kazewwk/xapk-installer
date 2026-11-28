@@ -24,11 +24,14 @@ public class FixtureProvider extends ContentProvider {
     @Override
     public String getType(Uri uri) {
         String name = uri.getLastPathSegment();
+        if ("sample.apk".equals(name)) {
+            return "application/vnd.android.package-archive";
+        }
         if ("sample.xapk".equals(name)) {
             return "application/xapk-package-archive";
         }
         if ("sample.apks".equals(name)) {
-            return "application/octet-stream";
+            return "application/x-apks-package-archive";
         }
         return null;
     }

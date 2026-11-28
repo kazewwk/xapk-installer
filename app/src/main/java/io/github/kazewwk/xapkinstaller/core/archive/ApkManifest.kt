@@ -5,35 +5,39 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.ZipFile
 
-internal data class ApkManifestFallback(
+data class ApkManifest(
     val packageName: String,
     val minSdk: Int,
     val targetSdk: Int,
     val versionCode: Long,
     val versionName: String?,
     val label: String?,
+    val splitName: String?,
+    val configForSplit: String?,
+    val isFeatureSplit: Boolean,
+    val isSplitRequired: Boolean,
+    val requiredSplitTypes: Set<String>,
+    val splitTypes: Set<String>,
 ) {
     companion object {
         private const val MANIFEST_LIMIT = 2 * 1024 * 1024
 
-        // PackageManager can refuse even to describe an APK whose minimum SDK is too high.
-        // Read its small binary XML manifest only for that compatibility check.
-        fun read(apk: File): ApkManifestFallback? = runCatching {
-            ZipFile(apk).use { zip ->
-                val entry = zip.getEntry("AndroidManifest.xml") ?: return null
-                if (entry.size !in 8..MANIFEST_LIMIT.toLong()) return null
-                val bytes = zip.getInputStream(entry).use { stream ->
-                    val result = ByteArray(entry.size.toInt())
-                    java.io.DataInputStream(stream).readFully(result)
-                    result
-                }
-                parse(bytes)
-            }
+        fun read(apk: File): ApkManifest? = runCatching {
+            ZipFile(apk).use(::read)
         }.getOrNull()
 
-        internal fun parse(bytes: ByteArray): ApkManifestFallback? {
+        internal fun read(zip: ZipFile): ApkManifest? = runCatching {
+            val entry = zip.getEntry("AndroidManifest.xml") ?: return null
+            if (entry.size !in 8..MANIFEST_LIMIT.toLong()) return null
+            val bytes = zip.getInputStream(entry).use { stream ->
+                ByteArray(entry.size.toInt()).also { java.io.DataInputStream(stream).readFully(it) }
+            }
+            parse(bytes)
+        }.getOrNull()
+
+        internal fun parse(bytes: ByteArray): ApkManifest? {
             val xml = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-            if (xml.u16(0) != 0x0003) return null
+            if (bytes.size < 8 || xml.u16(0) != 0x0003) return null
             val end = xml.getInt(4)
             if (end !in 8..bytes.size) return null
             var position = xml.u16(2)
@@ -41,6 +45,7 @@ internal data class ApkManifestFallback(
             var manifest = emptyMap<String, String>()
             var sdk = emptyMap<String, String>()
             var app = emptyMap<String, String>()
+            var depth = 0
 
             while (position in 8..end - 8) {
                 val headerSize = xml.u16(position + 2)
@@ -49,24 +54,45 @@ internal data class ApkManifestFallback(
                 when (xml.u16(position)) {
                     0x0001 -> strings = StringPool(xml, position, headerSize, size)
                     0x0102 -> {
+                        depth++
                         val pool = strings ?: return null
                         val element = position + headerSize
-                        when (pool[xml.getInt(element + 4)]) {
-                            "manifest" -> manifest = attributes(xml, element, pool)
+                        val name = pool[xml.getInt(element + 4)]
+                        if (depth == 1) {
+                            if (name != "manifest") return null
+                            manifest = attributes(xml, element, pool)
+                        } else if (depth == 2) when (name) {
                             "uses-sdk" -> sdk = attributes(xml, element, pool)
                             "application" -> app = attributes(xml, element, pool)
                         }
                     }
+                    0x0103 -> depth--
                 }
                 position += size
             }
-            val pkg = manifest["package"] ?: return null
-            val minSdk = sdk["minSdkVersion"]?.toIntOrNull() ?: return null
-            val target = sdk["targetSdkVersion"]?.toIntOrNull() ?: minSdk
-            val code = manifest["versionCode"]?.toLongOrNull() ?: 0
-            val major = manifest["versionCodeMajor"]?.toLongOrNull() ?: 0
-            return ApkManifestFallback(pkg, minSdk, target, (major shl 32) or code, manifest["versionName"], app["label"])
+            val pkg = manifest["package"]?.takeIf(::isPackageName) ?: return null
+            val minSdk = sdk["android:minSdkVersion"]?.toIntOrNull() ?: 1
+            val targetSdk = sdk["android:targetSdkVersion"]?.toIntOrNull() ?: minSdk
+            val code = manifest["android:versionCode"]?.toLongOrNull() ?: 0
+            val major = manifest["android:versionCodeMajor"]?.toLongOrNull() ?: 0
+            return ApkManifest(
+                packageName = pkg,
+                minSdk = minSdk,
+                targetSdk = targetSdk,
+                versionCode = (major shl 32) or code,
+                versionName = manifest["android:versionName"],
+                label = app["android:label"],
+                splitName = manifest["split"]?.takeIf(String::isNotEmpty),
+                configForSplit = manifest["configForSplit"]?.takeIf(String::isNotEmpty),
+                isFeatureSplit = manifest["android:isFeatureSplit"] == "true",
+                isSplitRequired = manifest["android:isSplitRequired"] == "true",
+                requiredSplitTypes = splitTypes(manifest["android:requiredSplitTypes"]),
+                splitTypes = splitTypes(manifest["android:splitTypes"]),
+            )
         }
+
+        private fun splitTypes(value: String?): Set<String> =
+            value.orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).toSet()
 
         private fun attributes(xml: ByteBuffer, element: Int, strings: StringPool): Map<String, String> {
             val start = element + xml.u16(element + 8)
@@ -77,11 +103,18 @@ internal data class ApkManifestFallback(
                 for (index in 0 until count) {
                     val attr = start + index * stride
                     val name = strings[xml.getInt(attr + 4)] ?: continue
+                    val namespace = strings[xml.getInt(attr)]
+                    val key = when (namespace) {
+                        null -> name
+                        "http://schemas.android.com/apk/res/android" -> "android:$name"
+                        else -> continue
+                    }
                     val type = xml.get(attr + 15).toInt() and 0xff
                     val value = xml.getInt(attr + 16)
                     when (type) {
-                        0x03 -> strings[value]?.let { put(name, it) }
-                        0x10, 0x11 -> put(name, value.toUInt().toString())
+                        0x03 -> strings[value]?.let { put(key, it) }
+                        0x10, 0x11 -> put(key, value.toUInt().toString())
+                        0x12 -> put(key, (value != 0).toString())
                     }
                 }
             }
@@ -124,3 +157,7 @@ internal data class ApkManifestFallback(
 }
 
 private fun ByteBuffer.u16(offset: Int): Int = getShort(offset).toInt() and 0xffff
+
+private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)*")
+
+internal fun isPackageName(name: String): Boolean = packagePattern.matches(name)

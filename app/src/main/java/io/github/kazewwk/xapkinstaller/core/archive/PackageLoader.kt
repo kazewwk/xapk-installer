@@ -2,10 +2,10 @@ package io.github.kazewwk.xapkinstaller.core.archive
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
 import android.provider.OpenableColumns
 import androidx.core.graphics.drawable.toBitmap
 import io.github.kazewwk.xapkinstaller.core.device.AppVersion
@@ -15,6 +15,7 @@ import io.github.kazewwk.xapkinstaller.core.device.signers
 import io.github.kazewwk.xapkinstaller.core.device.version
 import io.github.kazewwk.xapkinstaller.core.split.SplitApk
 import io.github.kazewwk.xapkinstaller.core.split.SplitClassifier
+import io.github.kazewwk.xapkinstaller.core.split.SplitSelector
 import java.io.File
 import java.io.IOException
 
@@ -35,8 +36,7 @@ data class LoadedPackage(
     val targetSdk: Int,
     val signing: SigningIdentity,
     val info: SourceInfo,
-    val input: PackageInput,
-    val baseFile: File,
+    val snapshot: File,
     val splits: List<SplitApk>,
     val expansions: List<ObbEntry>,
 )
@@ -69,71 +69,69 @@ class PackageLoader(private val context: Context, private val inspector: Install
 
     fun load(
         uri: Uri,
+        incomingFlags: Int,
         info: SourceInfo,
         directory: File,
         progress: (Long) -> Unit,
+        checkActive: () -> Unit,
     ): LoadedPackage {
-        if (!directory.mkdirs()) throw IOException("Cannot create session cache")
-        val input = PackageInput(
-            openSource = {
+        if (!directory.mkdirs()) throw IOException("Cannot create install cache")
+        val resolver = context.contentResolver
+        val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val persistable = Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        val grantedHere = uri.scheme == ContentResolver.SCHEME_CONTENT &&
+            incomingFlags and (read or persistable) == (read or persistable) &&
+            resolver.persistedUriPermissions.none { it.uri == uri && it.isReadPermission } &&
+            runCatching { resolver.takePersistableUriPermission(uri, read) }.isSuccess
+        try {
+            PackageInput.cache(directory, info.size, open = {
                 try {
-                    context.contentResolver.openInputStream(uri)
+                    resolver.openInputStream(uri)
                         ?: throw ArchiveException(ReadProblem.PERMISSION, "File source did not return a stream")
                 } catch (failure: SecurityException) {
                     throw ArchiveException(ReadProblem.PERMISSION, failure.message.orEmpty())
                 }
-            },
-            directory = directory,
-            size = info.size,
-        )
-        val baseFile = File(directory, "base.apk")
-        var firstOpen = true
-        val index = ArchiveReader.inspect(
-            open = {
-                if (firstOpen) {
-                    firstOpen = false
-                    input.openForInspection(progress)
-                } else input.open(progress)
-            },
-            baseFile = baseFile,
-            filename = info.filename,
-            mime = info.mime,
-            totalBytes = info.size,
-            progress = progress,
-        )
+            }, progress = progress)
+        } finally {
+            if (grantedHere) runCatching { resolver.releasePersistableUriPermission(uri, read) }
+        }
+        return restore(directory, info.filename, info.mime, checkActive)
+    }
+
+    fun restore(directory: File, filename: String, mime: String?, checkActive: () -> Unit): LoadedPackage {
+        val snapshot = File(directory, "source.apk")
+        val embeddedBase = File(directory, "base.apk")
+        val index = ArchiveReader.inspect(snapshot, embeddedBase, filename, mime, checkActive)
+        val identity = index.apkManifests.getValue(index.base.path)
+        val splits = SplitClassifier.classify(index)
+        if (!SplitSelector.coversRequirements(splits)) {
+            throw ArchiveException(ReadProblem.INVALID_ARCHIVE, "Archive is missing required APK splits")
+        }
+        val baseFile = if (index.format == PackageFormat.APK) snapshot else embeddedBase
         val base = inspector.archiveInfo(baseFile)
         val app = base?.applicationInfo
-        val unsupported = if (app == null) ApkManifestFallback.read(baseFile)
-            ?.takeIf { it.minSdk > Build.VERSION.SDK_INT } else null
-        if (app == null && unsupported == null) {
-            throw ArchiveException(ReadProblem.INVALID_ARCHIVE, "Cannot read APK metadata")
-        }
-        val pkg = base?.packageName ?: unsupported?.packageName
-            ?: throw ArchiveException(ReadProblem.INVALID_ARCHIVE, "Cannot read APK metadata")
-        val manifest = index.manifest?.takeIf { it.packageName == null || it.packageName == pkg }
         app?.sourceDir = baseFile.path
         app?.publicSourceDir = baseFile.path
-
-        val apkVersion = base?.version() ?: AppVersion(unsupported?.versionCode ?: 0, unsupported?.versionName)
+        val pkg = identity.packageName
+        val manifest = index.manifest?.takeIf { it.packageName == null || it.packageName == pkg }
         val icon = index.icon?.let(::decodeIcon) ?: runCatching {
             app?.loadIcon(context.packageManager)?.toBitmap(192, 192)
         }.getOrNull()
         val label = manifest?.name ?: runCatching {
             app?.loadLabel(context.packageManager)?.toString()
-        }.getOrNull() ?: unsupported?.label ?: pkg
+        }.getOrNull() ?: identity.label ?: pkg
         val expansions = index.obbEntries(pkg)
         return LoadedPackage(
             header = PackageHeader(
-                label, pkg, AppVersion(manifest?.versionCode ?: apkVersion.code, manifest?.versionName ?: apkVersion.name),
+                label, pkg, AppVersion(identity.versionCode, base?.version()?.name ?: identity.versionName),
                 index.format, icon, expansions.isNotEmpty(),
             ),
-            minSdk = maxOf(manifest?.minSdk ?: 1, app?.minSdkVersion ?: unsupported?.minSdk ?: 1),
-            targetSdk = manifest?.targetSdk ?: app?.targetSdkVersion ?: unsupported?.targetSdk ?: 1,
+            minSdk = app?.minSdkVersion ?: identity.minSdk,
+            targetSdk = app?.targetSdkVersion ?: identity.targetSdk,
             signing = base?.signers() ?: SigningIdentity(emptySet(), emptySet()),
-            info = info,
-            input = input,
-            baseFile = baseFile,
-            splits = SplitClassifier.classify(index.copy(manifest = manifest)),
+            info = SourceInfo(filename, snapshot.length(), mime),
+            snapshot = snapshot,
+            splits = splits,
             expansions = expansions,
         )
     }

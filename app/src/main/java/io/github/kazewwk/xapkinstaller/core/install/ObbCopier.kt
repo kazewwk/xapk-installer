@@ -50,7 +50,9 @@ class ObbCopier(private val context: Context) {
         val entries = archive.expansions.associateBy { it.entry.path }
         var completed = 0L
         var lastProgress = 0L
-        ArchiveReader.visit({ archive.input.open { checkActive() } }, entries.keys, checkActive) { path, _, input ->
+        ArchiveReader.visit(archive.snapshot, archive.expansions.map { it.entry }) { entry, input ->
+            checkActive()
+            val path = entry.path
             val obb = entries.getValue(path)
             write(obb, input) { written ->
                 checkActive()

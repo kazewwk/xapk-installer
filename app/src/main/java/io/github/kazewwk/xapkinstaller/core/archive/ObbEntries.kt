@@ -2,10 +2,8 @@ package io.github.kazewwk.xapkinstaller.core.archive
 
 data class ObbEntry(val entry: ArchiveEntry, val filename: String)
 
-private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)*")
-
 fun ArchiveIndex.obbEntries(packageName: String): List<ObbEntry> {
-    if (!packagePattern.matches(packageName)) return emptyList()
+    if (!isPackageName(packageName)) return emptyList()
     val prefix = "Android/obb/$packageName/"
     val byPath = entries.associateBy(ArchiveEntry::path)
 

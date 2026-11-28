@@ -11,9 +11,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.FixMethodOrder
+import org.junit.runners.MethodSorters
 import org.junit.Test
 import java.util.regex.Pattern
 
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class InstallE2eTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -30,12 +33,38 @@ class InstallE2eTest {
     }
 
     @Test
-    fun installsXapkAndStartsSample() = installAndOpen("sample.xapk")
+    fun installsSingleApkAndStartsSample() = installAndOpen("sample.apk", setOf("base.apk"))
 
     @Test
-    fun installsApksAndStartsSample() = installAndOpen("sample.apks")
+    fun installsXapkAndStartsSample() = installAndOpen("sample.xapk", splitFiles)
 
-    private fun installAndOpen(filename: String) {
+    @Test
+    fun installsApksAndStartsSample() = installAndOpen("sample.apks", splitFiles)
+
+    @Test
+    fun resumesAfterLeavingConfirmation() {
+        openFixture("sample.xapk")
+        confirmationButton()
+        device.pressHome()
+        device.executeShellCommand(
+            "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
+                "-n ${context.packageName}/.MainActivity",
+        )
+        val resume = checkNotNull(device.wait(Until.findObject(By.res("continue_install").enabled(true)), timeout)) {
+            "Returning from Home did not expose the continue_install action"
+        }
+        resume.click()
+        confirmationButton().click()
+        verifyInstallation("sample.xapk after Home + continue", splitFiles)
+    }
+
+    private fun installAndOpen(filename: String, expectedApks: Set<String>) {
+        openFixture(filename)
+        confirmationButton().click()
+        verifyInstallation(filename, expectedApks)
+    }
+
+    private fun openFixture(filename: String) {
         val uri = Uri.parse("content://io.github.kazewwk.xapkinstaller.test.fixtures/$filename")
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).apply {
             setPackage(context.packageName)
@@ -46,11 +75,13 @@ class InstallE2eTest {
             "$filename did not reach a package detail with an enabled install action"
         }
         install.click()
-        val confirm = checkNotNull(device.wait(Until.findObject(
-            By.pkg(systemInstaller).res(confirmationButton).enabled(true),
-        ), timeout)) { "Android did not show the install confirmation for $filename" }
-        confirm.click()
+    }
 
+    private fun confirmationButton() = checkNotNull(device.wait(Until.findObject(
+        By.pkg(systemInstaller).res(confirmationResource).enabled(true),
+    ), timeout)) { "Android did not show the install confirmation" }
+
+    private fun verifyInstallation(filename: String, expectedApks: Set<String>) {
         assertTrue(
             "$filename did not reach the successful result",
             device.wait(Until.hasObject(By.res("result_title")), timeout),
@@ -61,11 +92,7 @@ class InstallE2eTest {
             .filter { it.startsWith("package:") }
             .map { it.trim().substringAfterLast('/') }
             .toSet()
-        assertEquals(
-            "$filename installed an unexpected split set",
-            setOf("base.apk", "split_config.xhdpi.apk", "split_config.zh.apk"),
-            installedApks,
-        )
+        assertEquals("$filename installed an unexpected split set", expectedApks, installedApks)
 
         val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(samplePackage))
         context.startActivity(launch)
@@ -83,6 +110,7 @@ class InstallE2eTest {
         const val samplePackage = "io.github.kazewwk.xapkinstaller.sample"
         const val packageLine = "package:$samplePackage"
         val systemInstaller: Pattern = Pattern.compile("""com\.(?:google\.)?android\.(?:packageinstaller|permissioncontroller)""")
-        val confirmationButton: Pattern = Pattern.compile("""[^:]+:id/(?:button1|ok_button|install_button)""")
+        val splitFiles = setOf("base.apk", "split_config.xhdpi.apk", "split_config.zh.apk")
+        val confirmationResource: Pattern = Pattern.compile("""[^:]+:id/(?:button1|ok_button|install_button)""")
     }
 }

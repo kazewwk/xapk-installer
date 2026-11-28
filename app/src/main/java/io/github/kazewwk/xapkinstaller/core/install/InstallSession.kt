@@ -7,24 +7,21 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
 import io.github.kazewwk.xapkinstaller.InstallStatusReceiver
-import io.github.kazewwk.xapkinstaller.core.archive.ArchiveReader
 import io.github.kazewwk.xapkinstaller.core.archive.LoadedPackage
 import io.github.kazewwk.xapkinstaller.core.archive.PackageFormat
-import io.github.kazewwk.xapkinstaller.core.archive.copyBytes
+import io.github.kazewwk.xapkinstaller.core.archive.open
 import io.github.kazewwk.xapkinstaller.core.split.SplitApk
 import io.github.kazewwk.xapkinstaller.core.split.SplitType
-import java.io.IOException
-import java.io.InputStream
+import java.util.zip.ZipFile
 
 class InstallSession(private val context: Context) {
     private val installer: PackageInstaller get() = context.packageManager.packageInstaller
 
-    fun create(packageName: String, bytes: Long): Int {
+    fun create(packageName: String, bytes: Long?): Int {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(packageName)
-            if (bytes >= 0) setSize(bytes)
+            if (bytes != null) setSize(bytes)
             if (Build.VERSION.SDK_INT >= 26) setInstallReason(PackageManager.INSTALL_REASON_USER)
-            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             if (Build.VERSION.SDK_INT >= 33) setPackageSource(PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE)
         }
         return installer.createSession(params)
@@ -37,46 +34,20 @@ class InstallSession(private val context: Context) {
         checkActive: () -> Unit,
         progress: (Long) -> Unit,
     ) {
-        val byPath = selected.associateBy { it.entry.path }
-        val names = selected.mapIndexed { index, split ->
-            split.entry.path to if (split.type == SplitType.BASE) "base.apk" else "split_$index.apk"
-        }.toMap()
-        val total = selected.sumOf { it.entry.size }
-        var completed = 0L
-        var lastProgress = 0L
-
-        installer.openSession(sessionId).use { session ->
-            fun writeEntry(path: String, size: Long, stream: InputStream) {
-                val expected = byPath.getValue(path).entry.size
-                val length = size.takeIf { it >= 0 } ?: expected.takeIf { it >= 0 } ?: -1L
-                session.openWrite(names.getValue(path), 0, length).use { output ->
-                    val actual = copyBytes(stream, output) { count ->
-                        checkActive()
-                        val written = completed + count
-                        if (written == total || written - lastProgress >= 256 * 1024) {
-                            if (total > 0) session.setStagingProgress((written.toFloat() / total).coerceIn(0f, 1f))
-                            progress(written)
-                            lastProgress = written
-                        }
-                    }
-                    if (expected >= 0 && actual != expected) throw IOException("APK size changed: $path")
-                    session.fsync(output)
-                    completed += actual
-                    progress(completed)
+        val total = knownTotalSize(selected.map { it.entry.size })
+        val zip = if (archive.header.format == PackageFormat.APK) null else ZipFile(archive.snapshot)
+        zip.use {
+            val files = selected.mapIndexed { index, split ->
+                val name = if (split.type == SplitType.BASE) "base.apk" else "split_$index.apk"
+                StagedApk(name, split.entry.size) {
+                    zip?.open(split.entry) ?: archive.snapshot.inputStream()
                 }
             }
-
-            checkActive()
-            if (archive.header.format == PackageFormat.APK) {
-                val base = selected.single().entry
-                val input = try {
-                    archive.input.open { checkActive() }
-                } catch (_: IOException) {
-                    archive.baseFile.inputStream()
+            installer.openSession(sessionId).use { session ->
+                stageApks(files, { name, size -> session.openWrite(name, 0, size) }, session::fsync, checkActive) {
+                    if (total != null && total > 0) session.setStagingProgress((it.toFloat() / total).coerceIn(0f, 1f))
+                    progress(it)
                 }
-                input.use { writeEntry(base.path, base.size, it) }
-            } else {
-                ArchiveReader.visit({ archive.input.open { checkActive() } }, byPath.keys, checkActive, ::writeEntry)
             }
         }
     }
@@ -90,11 +61,16 @@ class InstallSession(private val context: Context) {
         installer.openSession(sessionId).use { it.commit(callback.intentSender) }
     }
 
+    fun sessionInfo(sessionId: Int): PackageInstaller.SessionInfo? = installer.getSessionInfo(sessionId)
+
     fun abandon(sessionId: Int) {
         runCatching { installer.abandonSession(sessionId) }
     }
 
-    fun abandonStaleSessions() {
-        installer.mySessions.forEach { abandon(it.sessionId) }
+    fun abandonOrphans(retainedSession: Int?) {
+        if (Build.VERSION.SDK_INT < 26) return
+        installer.mySessions.filter {
+            it.sessionId != retainedSession && !it.isSealed && !it.isActive
+        }.forEach { abandon(it.sessionId) }
     }
 }

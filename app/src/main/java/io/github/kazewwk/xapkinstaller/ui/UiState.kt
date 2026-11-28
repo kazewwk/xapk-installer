@@ -54,6 +54,7 @@ data class InstallData(
     val step: InstallStep,
     val progress: TransferProgress = TransferProgress(),
     val obbAccess: ObbAccess? = null,
+    val awaitingUser: Boolean = false,
 )
 
 sealed interface ObbResult {
@@ -86,6 +87,7 @@ sealed interface Action {
     data object ShowAbout : Action
     data object Finish : Action
     data object Install : Action
+    data object ContinueInstall : Action
     data object Cancel : Action
     data object Retry : Action
     data object Uninstall : Action

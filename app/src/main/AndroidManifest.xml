@@ -7,7 +7,6 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <!-- No bundled code registers a non-exported receiver through ContextCompat on legacy Android. -->
     <permission
         android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -42,9 +41,7 @@
                 <data android:mimeType="application/vnd.android.package-archive" />
                 <data android:mimeType="application/xapk-package-archive" />
                 <data android:mimeType="application/vnd.apkm" />
-                <data android:mimeType="application/octet-stream" />
-                <data android:mimeType="application/zip" />
-                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-apks-package-archive" />
             </intent-filter>
 
             <!-- Shares commonly carry the URI in EXTRA_STREAM with no data URI. -->
@@ -54,9 +51,7 @@
                 <data android:mimeType="application/vnd.android.package-archive" />
                 <data android:mimeType="application/xapk-package-archive" />
                 <data android:mimeType="application/vnd.apkm" />
-                <data android:mimeType="application/octet-stream" />
-                <data android:mimeType="application/zip" />
-                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-apks-package-archive" />
             </intent-filter>
 
             <!-- Untyped URIs. pathSuffix handles any number of dots on API 31+. -->
