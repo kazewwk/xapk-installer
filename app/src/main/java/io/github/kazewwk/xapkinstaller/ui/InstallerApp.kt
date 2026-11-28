@@ -93,10 +93,12 @@ fun InstallerApp(state: UiState, onAction: (Action) -> Unit) {
 fun InstallerScreen(state: UiState, onAction: (Action) -> Unit) {
     val screen = state.screen
     var confirmCancel by rememberSaveable(screen is Screen.Installing) { mutableStateOf(false) }
+    // After commit the system owns the flow: back leaves the app and the install carries on.
+    val confirming = screen is Screen.Installing && screen.data.step == InstallStep.CONFIRMING
     val back = {
         if (screen is Screen.Installing) confirmCancel = true else onAction(Action.Finish)
     }
-    BackHandler(enabled = screen !is Screen.Home, onBack = back)
+    BackHandler(enabled = screen !is Screen.Home && !confirming, onBack = back)
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val colors = MaterialTheme.colorScheme
@@ -110,6 +112,7 @@ fun InstallerScreen(state: UiState, onAction: (Action) -> Unit) {
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = Color.Transparent,
+            contentColor = colors.onSurface,
             contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
             topBar = { AppBar(screen, onAction, back, scrollBehavior) },
         ) { insets ->
@@ -202,7 +205,9 @@ private fun AppBar(
             }
         },
         navigationIcon = {
-            if (screen !is Screen.Home) IconButton(onClick = onBack) {
+            val systemOwned = screen is Screen.Installing &&
+                screen.data.step in setOf(InstallStep.PREPARING, InstallStep.CONFIRMING, InstallStep.COMPLETE)
+            if (screen !is Screen.Home && !systemOwned) IconButton(onClick = onBack) {
                 Symbol(R.drawable.ic_back, description = stringResource(R.string.back))
             }
         },

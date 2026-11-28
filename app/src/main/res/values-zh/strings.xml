@@ -56,7 +56,7 @@
     <string name="no_value">—</string>
     <string name="needs_sdk">需要 %1$s 及以上，本机是 %2$s</string>
     <string name="abi_mismatch">此安装包不支持本机架构（本机：%1$s）</string>
-    <string name="signature_mismatch">签名与已安装的版本不同，需要先卸载旧版（会清除该应用数据）</string>
+    <string name="signature_mismatch">签名与已安装的版本不同，系统可能拒绝更新。被拒绝后可以选择卸载旧版（会清除该应用数据）</string>
     <string name="downgrade_warning">将降级：已安装 %1$s，安装包 %2$s。系统可能拒绝</string>
     <string name="space_warning">存储空间可能不足：需要约 %1$s，可用 %2$s</string>
     <string name="update_info">更新：%1$s → %2$s</string>
@@ -91,14 +91,14 @@
     <string name="success_summary">%1$s %2$s</string>
     <string name="open_app">打开</string>
     <string name="done">完成</string>
-    <string name="aborted_title">已取消安装</string>
-    <string name="aborted_message">你在系统确认时取消了安装</string>
+    <string name="aborted_title">安装已中止</string>
+    <string name="aborted_message">可能是在系统确认时取消了，也可能被系统中止</string>
     <string name="blocked_title">安装被阻止</string>
     <string name="blocked_message">系统或设备管理策略阻止了安装</string>
     <string name="conflict_title">与已安装应用冲突</string>
     <string name="conflict_message">通常是签名不同或包名冲突</string>
     <string name="incompatible_title">与本机不兼容</string>
-    <string name="incompatible_message">系统版本、架构或拆分组合不匹配</string>
+    <string name="incompatible_message">系统版本、架构或拆分组合不匹配，换一个完整的安装包再试</string>
     <string name="invalid_title">安装包无效</string>
     <string name="invalid_message">文件损坏或拆分不完整</string>
     <string name="storage_title">存储空间不足</string>
@@ -138,7 +138,7 @@
     <string name="stat_install_size">写入大小</string>
     <string name="stat_splits">拆分</string>
     <string name="stat_splits_value">%1$d / %2$d</string>
-    <string name="split_section_hint">已按本机自动选择，可手动调整</string>
+    <string name="split_section_hint">按本机配置自动选择</string>
     <string name="split_chip">%1$s · %2$s</string>
     <string name="about_tagline">在手机上直接安装 XAPK、APKS、APKM 和 APK，不需要电脑、root 或 adb</string>
     <string name="picker_subtitle">从文件管理器里选择下载好的安装包</string>
@@ -152,4 +152,15 @@
     <plurals name="days_ago">
         <item quantity="other">%d 天前</item>
     </plurals>
+    <string name="install_anyway">仍要安装</string>
+    <string name="generic_check_warning">系统可能拒绝安装此应用</string>
+    <string name="split_skipped_note">灰色的拆分不适用本机架构，不会安装</string>
+    <string name="split_included">将安装</string>
+    <string name="split_skipped">跳过</string>
+    <string name="uninstall_confirm_title">卸载旧版？</string>
+    <string name="uninstall_confirm_body">卸载会清除「%1$s」的全部数据，之后可以重新安装新版本。</string>
+    <string name="bundletool_unsupported">暂不支持 bundletool 生成的多设备 APKS，请改用 XAPK 或 SAI 导出的 APKS</string>
+    <string name="target_sdk_too_low">此应用面向 %1$s，本机系统不允许安装这么旧的应用</string>
+    <string name="continue_install">继续安装</string>
+    <string name="continue_install_hint">系统确认窗口已关闭，点击下方按钮重新打开</string>
 </resources>

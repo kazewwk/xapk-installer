@@ -32,23 +32,18 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
@@ -71,7 +66,6 @@ import io.github.kazewwk.xapkinstaller.core.archive.PackageHeader
 import io.github.kazewwk.xapkinstaller.core.device.Check
 import io.github.kazewwk.xapkinstaller.core.device.Severity
 import io.github.kazewwk.xapkinstaller.core.split.SplitApk
-import io.github.kazewwk.xapkinstaller.core.split.SplitSelector
 import io.github.kazewwk.xapkinstaller.core.split.SplitType
 import io.github.kazewwk.xapkinstaller.ui.Action
 import io.github.kazewwk.xapkinstaller.ui.DetailData
@@ -144,7 +138,7 @@ fun PackageDetailScreen(data: DetailData, canInstall: Boolean, onAction: (Action
     Box(modifier.fillMaxSize()) {
         ContentColumn(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 168.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 132.dp),
         ) {
             PackageHero(data.header)
             StatRow(data)
@@ -227,13 +221,16 @@ private fun StatRow(data: DetailData) {
 private data class BannerStyle(val tone: Tone, val icon: Int)
 
 private fun bannerStyle(check: Check): BannerStyle = when (check) {
-    Check.MIN_SDK, Check.ABI, Check.SIGNATURE -> BannerStyle(Tone.Error, R.drawable.ic_error)
+    Check.MIN_SDK, Check.ABI -> BannerStyle(Tone.Error, R.drawable.ic_error)
+    Check.SIGNATURE -> BannerStyle(Tone.Warning, R.drawable.ic_shield)
     Check.DOWNGRADE -> BannerStyle(Tone.Warning, R.drawable.ic_arrow_down)
     Check.SPACE -> BannerStyle(Tone.Warning, R.drawable.ic_warning)
     Check.UPDATE -> BannerStyle(Tone.Success, R.drawable.ic_arrow_up)
     Check.REINSTALL -> BannerStyle(Tone.Neutral, R.drawable.ic_refresh)
     Check.NEW_INSTALL -> BannerStyle(Tone.Accent, R.drawable.ic_download)
     Check.INSTALL_STATE_UNKNOWN -> BannerStyle(Tone.Neutral, R.drawable.ic_info)
+    else -> if (check.severity == Severity.BLOCK) BannerStyle(Tone.Error, R.drawable.ic_error)
+    else BannerStyle(Tone.Warning, R.drawable.ic_warning)
 }
 
 @Composable
@@ -291,6 +288,7 @@ private fun checkText(check: Check, data: DetailData, emphasize: Boolean): Annot
         Check.REINSTALL -> stringResource(R.string.same_version)
         Check.NEW_INSTALL -> stringResource(R.string.new_install)
         Check.INSTALL_STATE_UNKNOWN -> stringResource(R.string.unknown_install_state)
+        else -> stringResource(R.string.generic_check_warning)
     }
     if (!emphasize || check != Check.UPDATE || version.isEmpty()) return AnnotatedString(plain)
     val at = plain.lastIndexOf(version)
@@ -311,7 +309,6 @@ private val typeOrder = listOf(SplitType.FEATURE, SplitType.ABI, SplitType.DENSI
 private fun SplitSection(data: DetailData, onAction: (Action) -> Unit) {
     var expanded by rememberSaveable(data.header.packageName) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    val recommended = remember(data.splits, data.device) { SplitSelector.recommended(data.splits, data.device) }
     val stateLabel = stringResource(if (expanded) R.string.expanded else R.string.collapsed)
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLow) {
@@ -354,20 +351,15 @@ private fun SplitSection(data: DetailData, onAction: (Action) -> Unit) {
                     typeOrder.forEach { type ->
                         val items = groups[type] ?: return@forEach
                         SplitGroup(typeLabel(type)) {
-                            items.forEach { split ->
-                                SplitChip(split, split.entry.path in data.selected) { onAction(Action.ToggleSplit(split.entry.path)) }
-                            }
+                            items.forEach { split -> SplitTag(split, split.entry.path in data.selected) }
                         }
                     }
-                    if (data.selected != recommended) {
-                        TextButton(
-                            onClick = { onAction(Action.RestoreSplits) },
-                            modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
-                        ) {
-                            Symbol(R.drawable.ic_refresh, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.restore_splits))
-                        }
+                    if (data.selected.size < data.splits.size) {
+                        Text(
+                            stringResource(R.string.split_skipped_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -386,22 +378,19 @@ private fun SplitGroup(title: String, content: @Composable () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Read-only: included splits are tinted with a tick, skipped ones are greyed out. */
 @Composable
-private fun SplitChip(split: SplitApk, selected: Boolean, onToggle: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onToggle,
-        label = {
-            Text(
-                stringResource(R.string.split_chip, splitName(split), sizeLabel(split.entry.size)),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                maxLines = 1,
-            )
-        },
-        leadingIcon = if (selected) ({ Symbol(R.drawable.ic_check, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-        modifier = Modifier.heightIn(min = 40.dp),
-        shape = MaterialTheme.shapes.small,
+private fun SplitTag(split: SplitApk, included: Boolean) {
+    val label = stringResource(R.string.split_chip, splitName(split), sizeLabel(split.entry.size))
+    val state = stringResource(if (included) R.string.split_included else R.string.split_skipped)
+    Pill(
+        label,
+        tone = if (included) Tone.Accent else Tone.Neutral,
+        icon = if (included) R.drawable.ic_check else R.drawable.ic_close,
+        modifier = Modifier
+            .height(32.dp)
+            .alpha(if (included) 1f else 0.6f)
+            .semantics { stateDescription = state },
     )
 }
 
@@ -438,36 +427,19 @@ fun PackageActions(data: DetailData, canInstall: Boolean, onAction: (Action) -> 
     val primary = data.preflight.primary
     val label = when {
         !canInstall -> R.string.allow_install
-        primary == Check.SIGNATURE -> R.string.uninstall_old
-        Check.DOWNGRADE in checks -> R.string.downgrade
+        primary == Check.SIGNATURE || Check.DOWNGRADE in checks -> R.string.install_anyway
         Check.UPDATE in checks -> R.string.update
         Check.REINSTALL in checks -> R.string.reinstall
         else -> R.string.install
     }
-    val action = when {
-        !canInstall -> Action.InstallPermission
-        primary == Check.SIGNATURE -> Action.Uninstall
-        else -> Action.Install
-    }
-    val blocked = primary == Check.MIN_SDK || primary == Check.ABI
-    val destructive = canInstall && primary == Check.SIGNATURE
+    val action = if (canInstall) Action.Install else Action.InstallPermission
+    val blocked = canInstall && primary.severity == Severity.BLOCK && primary != Check.SIGNATURE
     BottomActionBar(modifier) {
-        Text(
-            stringResource(R.string.total_write, sizeLabel(data.selectedBytes + data.obbBytes)),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall.tabular,
-        )
         Button(
             onClick = { onAction(action) },
             modifier = PrimaryAction.testTag("primary_action"),
             enabled = !blocked,
             shape = MaterialTheme.shapes.large,
-            colors = if (destructive) {
-                ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                )
-            } else ButtonDefaults.buttonColors(),
         ) {
             Text(stringResource(label), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         }
