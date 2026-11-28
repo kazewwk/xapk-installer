@@ -1,0 +1,4 @@
+<resources>
+    <string name="sample_name">安装测试样例</string>
+    <string name="sample_message">样例应用已安装</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="sample_name">Installer Test Sample</string>
+    <string name="sample_message">Sample app installed</string>
+    <item name="sample_message" type="id" />
+</resources>

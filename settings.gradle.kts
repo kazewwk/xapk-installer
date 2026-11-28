@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "XapkInstaller"
-include(":app")
+include(":app", ":sample")

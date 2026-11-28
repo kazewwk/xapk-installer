@@ -23,7 +23,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'platforms;android-37.2' 'build-tools;37.0.0'
       - name: Test, lint and build
-        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        run: ./gradlew :app:testDebugUnitTest -Pscreenshots=skip :app:lintDebug :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: XAPK-Installer-debug

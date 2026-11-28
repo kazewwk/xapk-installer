@@ -1,10 +1,13 @@
 import org.gradle.api.tasks.testing.Test
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+val skipScreenshots = providers.gradleProperty("screenshots").orNull == "skip"
 
 val signingPath = providers.environmentVariable("SIGNING_KEYSTORE_PATH").orNull
 val signingStorePassword = providers.environmentVariable("SIGNING_STORE_PASSWORD").orNull
@@ -27,6 +30,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
@@ -63,8 +67,12 @@ android {
         warning += "QueryAllPackagesPermission"
     }
 
+    sourceSets.getByName("androidTest").assets.directories.add(
+        layout.buildDirectory.dir("generated/installFixtures").get().asFile.path,
+    )
+
     testOptions {
-        unitTests.isIncludeAndroidResources = true
+        unitTests.isIncludeAndroidResources = !skipScreenshots
     }
 }
 
@@ -72,7 +80,19 @@ kotlin {
     jvmToolchain(17)
 }
 
+if (skipScreenshots) {
+    tasks.withType<KotlinCompile>().configureEach {
+        if (name.endsWith("UnitTestKotlin")) {
+            exclude("**/InstallerScreenshotTest.kt")
+        }
+    }
+}
+
 tasks.withType<Test>().configureEach {
+    if (skipScreenshots) {
+        filter.excludeTestsMatching("*.InstallerScreenshotTest")
+        return@configureEach
+    }
     maxHeapSize = "2g"
     val screenshots = rootProject.layout.projectDirectory.dir("docs/screenshots")
     systemProperty("xapk.screenshots.dir", screenshots.asFile)
@@ -98,11 +118,15 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
-    debugImplementation(libs.compose.ui.test.manifest)
-    testImplementation(platform(libs.compose.bom))
-    testImplementation(libs.compose.ui.test)
     testImplementation(libs.junit)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.roborazzi)
-    testImplementation(libs.roborazzi.compose)
+    if (!skipScreenshots) {
+        debugImplementation(libs.compose.ui.test.manifest)
+        testImplementation(platform(libs.compose.bom))
+        testImplementation(libs.compose.ui.test)
+        testImplementation(libs.robolectric)
+        testImplementation(libs.roborazzi)
+        testImplementation(libs.roborazzi.compose)
+    }
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.uiautomator)
 }

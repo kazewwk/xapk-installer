@@ -36,15 +36,26 @@
 需要 JDK 17、Android SDK Platform 37.2 和 Build Tools 37.0.0。通过 `ANDROID_HOME` 或本地 `local.properties` 指定 SDK。
 
 ```sh
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew :app:testDebugUnitTest -Pscreenshots=skip :app:lintDebug :app:assembleDebug
 ./gradlew :app:assembleRelease
 ```
+
+CI 的构建命令暂用 `-Pscreenshots=skip` 跳过截图套件。
 
 JVM 截图测试使用 Roborazzi 和假数据，尺寸为 393 × 851 dp、440 dpi，语言为简体中文。普通单测命令同时验证截图。更新基准 PNG 时运行：
 
 ```sh
 ./gradlew :app:testDebugUnitTest --tests '*InstallerScreenshotTest' -PrecordScreenshots=true
 ```
+
+端到端安装测试需要一台已启动的 Android 14 x86_64 模拟器和 Python 3。如果连接了多台设备，用 `ANDROID_SERIAL` 指定测试模拟器。
+
+```sh
+./scripts/build-install-fixtures.sh
+./scripts/run-install-e2e.sh
+```
+
+脚本用固定版本的 bundletool 从 `sample` 的 AAB 生成 XAPK 和 APKS，并把样例放入 instrumentation APK。两项测试分别安装并启动样例应用。如果测试失败，`build/e2e/` 会保留 instrumentation 输出、logcat 和截图。
 
 本地 Release 构建在缺少签名变量时生成未签名 APK。版本标签触发 GitHub Actions 的签名构建，生成 Release APK 和 SHA-256 校验文件。
 

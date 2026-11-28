@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Serves the two public sample archives from the instrumentation APK. -->
+        <provider
+            android:name="io.github.kazewwk.xapkinstaller.test.FixtureProvider"
+            android:authorities="io.github.kazewwk.xapkinstaller.test.fixtures"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>
