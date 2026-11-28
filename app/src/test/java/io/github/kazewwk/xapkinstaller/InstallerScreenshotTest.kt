@@ -21,6 +21,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.kazewwk.xapkinstaller.core.archive.ArchiveEntry
 import io.github.kazewwk.xapkinstaller.core.archive.PackageFormat
 import io.github.kazewwk.xapkinstaller.core.archive.PackageHeader
+import io.github.kazewwk.xapkinstaller.core.archive.ReadProblem
 import io.github.kazewwk.xapkinstaller.core.device.AppVersion
 import io.github.kazewwk.xapkinstaller.core.device.Check
 import io.github.kazewwk.xapkinstaller.core.device.DeviceSpec
@@ -60,16 +61,31 @@ class InstallerScreenshotTest {
     @Test fun homeWithPermissionGrantedInLight() = home("home-ready-light", canInstall = true)
     @Test fun homeWithPermissionGrantedInDark() = home("home-ready-dark", canInstall = true, dark = true)
 
+    @Test fun homeEmptyInLight() {
+        content(Screen.Home(emptyList()))
+        capture("home-empty-light")
+    }
+
+    @Test fun readingInLight() {
+        content(Screen.Reading("StarAtlas_2.4.1_apkcombo.com.xapk", TransferProgress(copied = 310 * MB, total = 786 * MB)))
+        capture("reading-light")
+    }
+
     @Test fun updateWithObb() {
         content(Screen.PackageDetail(detail(Check.UPDATE)))
         capture("detail-update-obb-light")
     }
 
+    @Test fun updateWithObbInDark() {
+        content(Screen.PackageDetail(detail(Check.UPDATE)), dark = true)
+        capture("detail-update-obb-dark")
+    }
+
     @Test fun detailExpandedInDark() {
         content(Screen.PackageDetail(detail(Check.UPDATE)), dark = true)
         compose.onNode(hasText("拆分 APK") and hasClickAction()).performScrollTo().performClick()
-        compose.onNode(hasText("base")).assertIsDisplayed()
-        compose.onNode(hasText("config.xxhdpi")).performScrollTo().assertIsDisplayed()
+        compose.waitForIdle()
+        compose.onNode(hasText("xxhdpi · 48 MB"), useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         capture("detail-splits-expanded-dark")
     }
 
@@ -78,11 +94,26 @@ class InstallerScreenshotTest {
         capture("detail-abi-blocked-light")
     }
 
+    @Test fun signatureConflictBeforeInstall() {
+        content(Screen.PackageDetail(detail(Check.SIGNATURE)))
+        capture("detail-signature-light")
+    }
+
+    @Test fun detailWithoutPermission() {
+        content(Screen.PackageDetail(detail(Check.NEW_INSTALL)), canInstall = false)
+        capture("detail-permission-light")
+    }
+
     @Test fun writingAt45Percent() {
         content(Screen.Installing(InstallData(
             header(), InstallStep.WRITING, TransferProgress(copied = 205 * MB + MB / 5, total = 456 * MB),
         )))
         capture("install-writing-45-light")
+    }
+
+    @Test fun waitingForConfirmationInDark() {
+        content(Screen.Installing(InstallData(header(), InstallStep.CONFIRMING)), dark = true)
+        capture("install-confirm-dark")
     }
 
     @Test fun successWithObbInDownloads() {
@@ -102,7 +133,18 @@ class InstallerScreenshotTest {
             ),
         )))
         compose.onNode(hasText("错误详情") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
         capture("result-signature-conflict-light")
+    }
+
+    @Test fun readErrorInDark() {
+        content(Screen.Result(ResultData(InstallStatus.FAILURE, readError = true, readProblem = ReadProblem.ENCRYPTED_APKM)), dark = true)
+        capture("result-read-error-dark")
+    }
+
+    @Test fun aboutInLight() {
+        content(Screen.About)
+        capture("about-light")
     }
 
     @Test fun homeAt200PercentFontScale() {
@@ -134,6 +176,8 @@ class InstallerScreenshotTest {
     }
 
     private fun capture(name: String) {
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
         val directory = File(requireNotNull(System.getProperty("xapk.screenshots.dir")))
         directory.mkdirs()
         compose.onRoot().captureRoboImage(File(directory, "$name.png").absolutePath)
