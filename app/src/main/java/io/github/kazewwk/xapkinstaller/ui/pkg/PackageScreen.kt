@@ -108,7 +108,7 @@ fun ReadingScreen(data: Screen.Reading, modifier: Modifier = Modifier) {
             Box(
                 Modifier.size(84.dp).clip(CircleShape).background(colors.primaryContainer),
                 contentAlignment = Alignment.Center,
-            ) { Symbol(R.drawable.ic_download, Modifier.size(36.dp), tint = colors.onPrimaryContainer) }
+            ) { Symbol(R.drawable.ic_tray_down, Modifier.size(36.dp), tint = colors.onPrimaryContainer) }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.reading_package), style = MaterialTheme.typography.titleMedium)

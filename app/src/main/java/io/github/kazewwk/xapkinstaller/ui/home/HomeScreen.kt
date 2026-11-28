@@ -127,7 +127,7 @@ private fun PickerCard(onBrowse: () -> Unit) {
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(colors.primary, colors.primary.copy(alpha = 0.82f)))),
                     contentAlignment = Alignment.Center,
-                ) { Symbol(R.drawable.ic_download, Modifier.size(30.dp), tint = colors.onPrimary) }
+                ) { Symbol(R.drawable.ic_tray_down, Modifier.size(30.dp), tint = colors.onPrimary) }
             }
             Spacer(Modifier.height(16.dp))
             Text(
