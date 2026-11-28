@@ -101,6 +101,7 @@ private fun PickerCard(onBrowse: () -> Unit) {
             .dashedBorder(colors.primary.copy(alpha = 0.35f), 1.5.dp, 28.dp),
         shape = shape,
         color = colors.surfaceContainerLow.copy(alpha = 0.72f),
+        contentColor = colors.onSurface,
     ) {
         Column(
             Modifier

@@ -16,6 +16,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.kazewwk.xapkinstaller.core.archive.ArchiveEntry
@@ -83,7 +85,8 @@ class InstallerScreenshotTest {
 
     @Test fun detailExpandedInDark() {
         content(Screen.PackageDetail(detail(Check.UPDATE)), dark = true)
-        compose.onNode(hasText("拆分 APK") and hasClickAction()).performScrollTo().performClick()
+        // A touch would land on the overlaid bottom bar once the row is scrolled to the edge.
+        compose.onNode(hasText("拆分 APK") and hasClickAction()).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         compose.onNode(hasText("xxhdpi · 48 MB"), useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         capture("detail-splits-expanded-dark")

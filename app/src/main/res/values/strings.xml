@@ -57,7 +57,7 @@
     <string name="no_value">—</string>
     <string name="needs_sdk">Requires %1$s or later. This device runs %2$s.</string>
     <string name="abi_mismatch">This package does not support the device architecture (%1$s).</string>
-    <string name="signature_mismatch">The signature differs from the installed version. Uninstall the old version first. This will erase its app data.</string>
+    <string name="signature_mismatch">The signature differs from the installed version, so the system may refuse the update. If it does, you can uninstall the old version (this deletes its data)</string>
     <string name="downgrade_warning">Downgrade from %1$s to %2$s. The system may refuse.</string>
     <string name="space_warning">Storage may be insufficient. About %1$s is required and %2$s is available.</string>
     <string name="update_info">Update %1$s → %2$s</string>
@@ -92,14 +92,14 @@
     <string name="success_summary">%1$s %2$s</string>
     <string name="open_app">Open</string>
     <string name="done">Done</string>
-    <string name="aborted_title">Installation canceled</string>
-    <string name="aborted_message">You canceled the system confirmation.</string>
+    <string name="aborted_title">Installation stopped</string>
+    <string name="aborted_message">It may have been cancelled at the system prompt, or stopped by the system</string>
     <string name="blocked_title">Installation blocked</string>
     <string name="blocked_message">Android or a device-management policy blocked the installation.</string>
     <string name="conflict_title">Conflict with an installed app</string>
     <string name="conflict_message">This usually means the signatures differ or a package name is already in use.</string>
     <string name="incompatible_title">Incompatible with this device</string>
-    <string name="incompatible_message">The Android version, architecture, or split combination does not match.</string>
+    <string name="incompatible_message">The Android version, architecture or split set doesn\'t match. Try a complete package</string>
     <string name="invalid_title">Invalid install package</string>
     <string name="invalid_message">The file is corrupt or splits are missing.</string>
     <string name="storage_title">Not enough storage</string>
@@ -140,7 +140,7 @@
     <string name="stat_install_size">Write size</string>
     <string name="stat_splits">Splits</string>
     <string name="stat_splits_value">%1$d / %2$d</string>
-    <string name="split_section_hint">Picked for this device. Tap to adjust</string>
+    <string name="split_section_hint">Chosen for this device</string>
     <string name="split_chip">%1$s · %2$s</string>
     <string name="about_tagline">Install XAPK, APKS, APKM and APK right on your phone. No PC, root or adb needed</string>
     <string name="picker_subtitle">Choose a downloaded package from your files</string>
@@ -157,4 +157,15 @@
         <item quantity="one">%d day ago</item>
         <item quantity="other">%d days ago</item>
     </plurals>
+    <string name="install_anyway">Install anyway</string>
+    <string name="generic_check_warning">The system may refuse to install this app</string>
+    <string name="split_skipped_note">Greyed-out splits are for other architectures and won\'t be installed</string>
+    <string name="split_included">Will be installed</string>
+    <string name="split_skipped">Skipped</string>
+    <string name="uninstall_confirm_title">Uninstall the old version?</string>
+    <string name="uninstall_confirm_body">This deletes all data of “%1$s”. You can install the new version afterwards.</string>
+    <string name="bundletool_unsupported">Multi-device APKS files made by bundletool aren\'t supported yet. Use an XAPK or an APKS exported by SAI</string>
+    <string name="target_sdk_too_low">This app targets %1$s. This system no longer allows installing apps that old</string>
+    <string name="continue_install">Continue installing</string>
+    <string name="continue_install_hint">The system prompt was closed. Tap below to open it again</string>
 </resources>

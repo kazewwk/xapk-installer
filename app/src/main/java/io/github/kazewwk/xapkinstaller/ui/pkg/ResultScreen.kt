@@ -22,12 +22,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,10 +100,11 @@ fun ResultScreen(data: ResultData, onAction: (Action) -> Unit, modifier: Modifie
             )
         }
         Spacer(Modifier.size(32.dp))
+        var confirmUninstall by rememberSaveable { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             suggestedAction(data)?.let { (label, action) ->
                 Button(
-                    onClick = { onAction(action) },
+                    onClick = { if (action == Action.Uninstall) confirmUninstall = true else onAction(action) },
                     modifier = PrimaryAction.testTag("result_action"),
                     shape = MaterialTheme.shapes.large,
                 ) { Text(stringResource(label), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
@@ -111,6 +114,23 @@ fun ResultScreen(data: ResultData, onAction: (Action) -> Unit, modifier: Modifie
                 modifier = PrimaryAction.testTag("result_done"),
                 shape = MaterialTheme.shapes.large,
             ) { Text(stringResource(R.string.done), style = MaterialTheme.typography.titleMedium) }
+        }
+        if (confirmUninstall) {
+            AlertDialog(
+                onDismissRequest = { confirmUninstall = false },
+                icon = { Symbol(R.drawable.ic_warning) },
+                title = { Text(stringResource(R.string.uninstall_confirm_title)) },
+                text = { Text(stringResource(R.string.uninstall_confirm_body, header?.name.orEmpty())) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmUninstall = false
+                        onAction(Action.Uninstall)
+                    }) { Text(stringResource(R.string.uninstall_old), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmUninstall = false }) { Text(stringResource(R.string.cancel)) }
+                },
+            )
         }
         data.obbResult?.let {
             Spacer(Modifier.size(20.dp))
@@ -136,7 +156,7 @@ private fun resultTitle(data: ResultData): String = stringResource(
         InstallStatus.INVALID -> R.string.invalid_title
         InstallStatus.STORAGE -> R.string.storage_title
         InstallStatus.TIMEOUT -> R.string.timeout_title
-        InstallStatus.FAILURE -> R.string.failure_title
+        else -> R.string.failure_title
     },
 )
 
@@ -147,7 +167,7 @@ private fun resultMessage(data: ResultData): String? {
         ReadProblem.MISSING_BASE -> R.string.missing_base
         ReadProblem.PERMISSION -> R.string.source_permission
         ReadProblem.CACHE_SPACE -> R.string.cache_space
-        ReadProblem.INVALID_ARCHIVE, null -> R.string.read_error_message
+        else -> R.string.read_error_message
     })
     return when (data.status) {
         InstallStatus.SUCCESS -> data.header?.let { stringResource(R.string.success_summary, it.name, it.version.label) }
@@ -158,15 +178,20 @@ private fun resultMessage(data: ResultData): String? {
         InstallStatus.INVALID -> stringResource(R.string.invalid_message)
         InstallStatus.STORAGE -> stringResource(R.string.storage_message)
         InstallStatus.TIMEOUT -> null
-        InstallStatus.FAILURE -> data.diagnostics?.message?.takeIf(String::isNotBlank) ?: stringResource(R.string.failure_message)
+        else -> data.diagnostics?.message?.takeIf(String::isNotBlank) ?: stringResource(R.string.failure_message)
     }
 }
+
+/** Uninstalling wipes the old app's data, so only offer it when the system says the signatures differ. */
+private fun signatureConflict(data: ResultData): Boolean =
+    data.status == InstallStatus.CONFLICT &&
+        data.diagnostics?.message.orEmpty().let { "UPDATE_INCOMPATIBLE" in it || "SHARED_USER_INCOMPATIBLE" in it }
 
 private fun suggestedAction(data: ResultData): Pair<Int, Action>? = when {
     data.readError -> R.string.browse_files to Action.Browse
     data.status == InstallStatus.SUCCESS && data.canOpen -> R.string.open_app to Action.OpenPackage
     data.status == InstallStatus.ABORTED || data.status == InstallStatus.TIMEOUT -> R.string.retry to Action.Retry
-    data.status == InstallStatus.CONFLICT -> R.string.uninstall_old to Action.Uninstall
+    signatureConflict(data) -> R.string.uninstall_old to Action.Uninstall
     data.status == InstallStatus.STORAGE -> R.string.storage_settings to Action.StorageSettings
     else -> null
 }
