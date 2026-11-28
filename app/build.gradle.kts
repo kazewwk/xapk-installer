@@ -96,7 +96,8 @@ tasks.withType<Test>().configureEach {
     maxHeapSize = "2g"
     val screenshots = rootProject.layout.projectDirectory.dir("docs/screenshots")
     systemProperty("xapk.screenshots.dir", screenshots.asFile)
-    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+    // Google's Maven Central mirror: runners often get 429 from repo.maven.apache.org.
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
     if (providers.gradleProperty("recordScreenshots").orNull == "true") {
         systemProperty("roborazzi.test.record", "true")
         outputs.dir(screenshots)
