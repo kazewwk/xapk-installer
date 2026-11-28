@@ -28,21 +28,55 @@ cat > build/e2e/device-spec.json <<'JSON'
     "supportedLocales": ["en-US", "zh-CN"]
 }
 JSON
-java -jar "$bundletool" build-apks --bundle=sample/build/outputs/bundle/debug/sample-debug.aab \
-    --device-spec=build/e2e/device-spec.json --output=build/e2e/sample.bundletool.apks --overwrite
 cp sample/build/outputs/apk/debug/sample-debug.apk "$fixtures/sample.apk"
 
-python3 - "$fixtures" <<'PY'
+sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [[ -z "$sdk_dir" && -f local.properties ]]; then
+    sdk_dir=$(sed -n 's/^sdk\.dir[[:space:]]*=[[:space:]]*//p' local.properties | tail -1)
+fi
+apksigner="${sdk_dir:+$sdk_dir/build-tools/37.0.0/}apksigner"
+
+python3 - "$fixtures" "$bundletool" "$apksigner" <<'PY'
 from pathlib import Path
+from secrets import token_hex
 from shutil import copyfileobj
+from subprocess import run
+from tempfile import TemporaryDirectory
 import json
 import sys
 from zipfile import ZipFile
 
 directory = Path(sys.argv[1])
+bundletool = sys.argv[2]
+apksigner = sys.argv[3]
 icon = Path("sample/src/main/res/drawable-mdpi/sample_mark.png")
 package = "io.github.kazewwk.xapkinstaller.sample"
+
+# bundletool can emit unsigned APKs when its default debug keystore is absent.
+with TemporaryDirectory(prefix="xapk-e2e-signing-") as temporary:
+    keystore = Path(temporary) / "fixture.p12"
+    password = Path(temporary) / "password"
+    password.write_text(token_hex(24) + "\n")
+    run([
+        "keytool", "-genkeypair", "-storetype", "PKCS12", "-keystore", str(keystore),
+        "-alias", "fixture", "-keyalg", "RSA", "-keysize", "2048", "-validity", "365",
+        "-dname", "CN=XAPK E2E Fixture", "-storepass:file", str(password),
+    ], check=True)
+    run([
+        "java", "-jar", bundletool, "build-apks",
+        "--bundle=sample/build/outputs/bundle/debug/sample-debug.aab",
+        "--device-spec=build/e2e/device-spec.json",
+        "--output=build/e2e/sample.bundletool.apks", "--overwrite",
+        f"--ks={keystore}", "--ks-key-alias=fixture", f"--ks-pass=file:{password}",
+    ], check=True)
+
+def verify_apk(apk):
+    print(f"Verifying APK signature: {apk.name}", flush=True)
+    run([apksigner, "verify", "--verbose", str(apk)], check=True)
+
+verify_apk(directory / "sample.apk")
 with (
+    TemporaryDirectory(prefix="xapk-e2e-splits-") as temporary,
     ZipFile("build/e2e/sample.bundletool.apks") as source_apks,
     ZipFile(directory / "sample.xapk", "w") as xapk,
     ZipFile(directory / "sample.apks", "w") as sai,
@@ -56,9 +90,12 @@ with (
         else:
             continue
         name = f"{split_id}.apk"
+        apk = Path(temporary) / name
+        with source_apks.open(entry) as source, apk.open("wb") as destination:
+            copyfileobj(source, destination)
+        verify_apk(apk)
         for target in (xapk, sai):
-            with source_apks.open(entry) as source, target.open(name, "w") as destination:
-                copyfileobj(source, destination)
+            target.write(apk, name)
         splits.append({"file": name, "id": split_id})
 
     ids = {split["id"] for split in splits}
