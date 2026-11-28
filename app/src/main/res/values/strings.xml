@@ -135,4 +135,26 @@
     <string name="source_repository" translatable="false">https://github.com/kazewwk/xapk-installer</string>
     <string name="source_code">Source code</string>
     <string name="mit_license">MIT License</string>
+    <string name="percent">%1$d%%</string>
+    <string name="transfer_with_percent">%1$s · %2$d%%</string>
+    <string name="stat_install_size">Write size</string>
+    <string name="stat_splits">Splits</string>
+    <string name="stat_splits_value">%1$d / %2$d</string>
+    <string name="split_section_hint">Picked for this device. Tap to adjust</string>
+    <string name="split_chip">%1$s · %2$s</string>
+    <string name="about_tagline">Install XAPK, APKS, APKM and APK right on your phone. No PC, root or adb needed</string>
+    <string name="picker_subtitle">Choose a downloaded package from your files</string>
+    <string name="obb_access_title">Storage access is needed for the game data</string>
+    <plurals name="minutes_ago">
+        <item quantity="one">%d min ago</item>
+        <item quantity="other">%d min ago</item>
+    </plurals>
+    <plurals name="hours_ago">
+        <item quantity="one">%d hr ago</item>
+        <item quantity="other">%d hr ago</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
 </resources>
