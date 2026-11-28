@@ -55,15 +55,19 @@ import io.github.kazewwk.xapkinstaller.ui.theme.tabular
 @Composable
 fun InstallScreen(data: InstallData, onAction: (Action) -> Unit, modifier: Modifier = Modifier) {
     val cancellable = data.step == InstallStep.WRITING
+    val resumable = data.step == InstallStep.CONFIRMING && data.awaitingUser
+    val hasBar = cancellable || resumable
     Box(modifier.fillMaxSize()) {
         ContentColumn(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).let { if (cancellable) it else it.navigationBarsPadding() },
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).let { if (hasBar) it else it.navigationBarsPadding() },
             horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = if (cancellable) 128.dp else 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = if (hasBar) 128.dp else 24.dp),
             spacing = 20.dp,
         ) {
             ProgressStage(data)
-            if (data.step == InstallStep.CONFIRMING) {
+            if (resumable) {
+                StatusBanner(tone = Tone.Warning, icon = R.drawable.ic_info, text = stringResource(R.string.continue_install_hint))
+            } else if (data.step == InstallStep.CONFIRMING) {
                 StatusBanner(tone = Tone.Accent, icon = R.drawable.ic_info, text = stringResource(R.string.wait_confirm_hint))
             }
             data.obbAccess?.let { ObbAccessBanner(it, onAction) }
@@ -76,6 +80,14 @@ fun InstallScreen(data: InstallData, onAction: (Action) -> Unit, modifier: Modif
                 OutlinedButton(onClick = { onAction(Action.Cancel) }, modifier = PrimaryAction, shape = MaterialTheme.shapes.large) {
                     Text(stringResource(R.string.cancel), style = MaterialTheme.typography.titleMedium)
                 }
+            }
+        } else if (resumable) {
+            BottomActionBar(Modifier.align(Alignment.BottomCenter)) {
+                Button(
+                    onClick = { onAction(Action.ContinueInstall) },
+                    modifier = PrimaryAction.testTag("continue_install"),
+                    shape = MaterialTheme.shapes.large,
+                ) { Text(stringResource(R.string.continue_install), style = MaterialTheme.typography.titleMedium) }
             }
         }
     }

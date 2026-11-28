@@ -168,6 +168,7 @@ private fun resultMessage(data: ResultData): String? {
         ReadProblem.MISSING_BASE -> R.string.missing_base
         ReadProblem.PERMISSION -> R.string.source_permission
         ReadProblem.CACHE_SPACE -> R.string.cache_space
+        ReadProblem.BUNDLETOOL_SET -> R.string.bundletool_unsupported
         else -> R.string.read_error_message
     })
     return when (data.status) {

@@ -221,7 +221,7 @@ private fun StatRow(data: DetailData) {
 private data class BannerStyle(val tone: Tone, val icon: Int)
 
 private fun bannerStyle(check: Check): BannerStyle = when (check) {
-    Check.MIN_SDK, Check.ABI -> BannerStyle(Tone.Error, R.drawable.ic_error)
+    Check.MIN_SDK, Check.ABI, Check.TARGET_SDK -> BannerStyle(Tone.Error, R.drawable.ic_error)
     Check.SIGNATURE -> BannerStyle(Tone.Warning, R.drawable.ic_shield)
     Check.DOWNGRADE -> BannerStyle(Tone.Warning, R.drawable.ic_arrow_down)
     Check.SPACE -> BannerStyle(Tone.Warning, R.drawable.ic_warning)
@@ -279,6 +279,7 @@ private fun checkText(check: Check, data: DetailData, emphasize: Boolean): Annot
     val plain = when (check) {
         Check.MIN_SDK -> stringResource(R.string.needs_sdk, androidVersion(data.minSdk), androidVersion(data.device.sdk))
         Check.ABI -> stringResource(R.string.abi_mismatch, data.device.abis.joinToString())
+        Check.TARGET_SDK -> stringResource(R.string.target_sdk_too_low, androidVersionWithApi(data.targetSdk))
         Check.SIGNATURE -> stringResource(R.string.signature_mismatch)
         Check.DOWNGRADE -> stringResource(R.string.downgrade_warning, previous, version)
         Check.SPACE -> stringResource(

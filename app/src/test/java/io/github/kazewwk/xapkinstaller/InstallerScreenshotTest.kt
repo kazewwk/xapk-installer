@@ -119,6 +119,16 @@ class InstallerScreenshotTest {
         capture("install-confirm-dark")
     }
 
+    @Test fun confirmationDismissed() {
+        content(Screen.Installing(InstallData(header(), InstallStep.CONFIRMING, awaitingUser = true)))
+        capture("install-continue-light")
+    }
+
+    @Test fun targetSdkTooOld() {
+        content(Screen.PackageDetail(detail(Check.TARGET_SDK)))
+        capture("detail-target-sdk-light")
+    }
+
     @Test fun successWithObbInDownloads() {
         content(Screen.Result(ResultData(
             InstallStatus.SUCCESS, header(), canOpen = true,
@@ -196,7 +206,9 @@ class InstallerScreenshotTest {
         val selected = SplitSelector.recommended(splits, spec)
         val installed = if (check == Check.UPDATE) AppVersion(230, "2.3.0") else null
         return DetailData(
-            header(), 786 * MB, 26, 34, spec, splits, selected, 284 * MB,
+            header(), 786 * MB,
+            if (check == Check.TARGET_SDK) 19 else 26, if (check == Check.TARGET_SDK) 22 else 34,
+            spec, splits, selected, 284 * MB,
             Preflight(listOf(check), installed, 1196 * MB, 12_500 * MB),
         )
     }
