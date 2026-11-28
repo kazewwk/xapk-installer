@@ -1,0 +1,8 @@
+<resources>
+    <color name="launcher_background">#1F5FD1</color>
+    <color name="launch_window">#F9F9FF</color>
+    <style name="Theme.XapkInstaller" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/launch_window</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
