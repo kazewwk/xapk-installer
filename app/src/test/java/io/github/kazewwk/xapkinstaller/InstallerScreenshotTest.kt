@@ -201,7 +201,7 @@ class InstallerScreenshotTest {
             "base" to 368 * MB, "config.arm64_v8a" to 21 * MB, "config.x86_64" to 26 * MB, "config.xxhdpi" to 48 * MB,
             "config.xhdpi" to 31 * MB, "config.zh_CN" to 12 * MB, "config.en" to 7 * MB,
         )
-        val splits = rows.map { (id, bytes) -> SplitClassifier.classify(ArchiveEntry("$id.apk", bytes), base = id == "base") }
+        val splits = rows.map { (id, bytes) -> SplitClassifier.classify(ArchiveEntry("$id.apk", bytes), id.takeUnless { it == "base" }) }
         val spec = if (check == Check.ABI) device.copy(abis = listOf("armeabi-v7a")) else device
         val selected = SplitSelector.recommended(splits, spec)
         val installed = if (check == Check.UPDATE) AppVersion(230, "2.3.0") else null

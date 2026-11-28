@@ -8,16 +8,18 @@
 
 - 支持 Android 7.0（API 24）及以上。
 - 支持 XAPK v1/v2、SAI 导出的 APKS、未加密的 ZIP 格式 APKM、只含一套 APK 的 ZIP 和普通 APK。
-- 按本机架构、屏幕密度和语言推荐拆分 APK，可手动调整和恢复推荐选择。
-- 预检系统版本、架构、签名、应用版本和剩余空间。安装失败时可查看和复制系统错误详情。
+- 自动选择拆分 APK：保留全部语言和屏幕密度，只跳过不适用本机的架构，详情页可查看每个拆分。
+- 预检系统版本、目标 SDK、架构、签名、应用版本和剩余空间。安装失败时可查看和复制系统错误详情。
+- 离开系统确认窗口后回到应用，可以点「继续安装」接着装；安装进度在进程重建后也能恢复。
 - APK 安装成功后单独处理 OBB。最近 10 条安装记录保存在本机。
 - 提供简体中文和英文，跟随系统深浅色，Android 12 及以上可开启动态取色。
 
 ## 截图
 
-| 首页 | 更新与 OBB | 写入安装包 | 安装结果 |
+| 首页 | 安装包详情 | 安装中 | 安装完成 |
 | --- | --- | --- | --- |
 | ![首页与权限提示](docs/screenshots/home-permission-light.png) | ![更新详情与 OBB](docs/screenshots/detail-update-obb-light.png) | ![写入进度](docs/screenshots/install-writing-45-light.png) | ![安装完成及数据包路径](docs/screenshots/result-success-light.png) |
+| ![首页（深色）](docs/screenshots/home-ready-dark.png) | ![拆分明细（深色）](docs/screenshots/detail-splits-expanded-dark.png) | ![等待系统确认（深色）](docs/screenshots/install-confirm-dark.png) | ![读取失败（深色）](docs/screenshots/result-read-error-dark.png) |
 
 ## 权限
 
@@ -39,9 +41,7 @@
 ./gradlew :app:assembleRelease
 ```
 
-CI 的构建命令暂用 `-Pscreenshots=skip` 跳过截图套件。
-
-JVM 截图测试使用 Roborazzi 和假数据，尺寸为 393 × 851 dp、440 dpi，语言为简体中文。普通单测命令同时验证截图。更新基准 PNG 时运行：
+JVM 截图测试使用 Roborazzi 和假数据，尺寸为 393 × 851 dp、440 dpi，语言为简体中文。基准 PNG 在 GitHub Actions 上录制（`Screenshots` workflow，推送 `ui-*` 分支或手动触发），CI 的普通单测命令会校验它们；不同机器的字体渲染可能有差异，本地开发可用 `-Pscreenshots=skip` 跳过。本地录制：
 
 ```sh
 ./gradlew :app:testDebugUnitTest --tests '*InstallerScreenshotTest' -PrecordScreenshots=true
